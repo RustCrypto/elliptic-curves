@@ -67,10 +67,12 @@ test-vectors = ["hex-literal"]
 [[bench]]
 name = "field"
 harness = false
+required-features = ["arithmetic"]
 
 [[bench]]
 name = "scalar"
 harness = false
+required-features = ["arithmetic"]
 
 # NOTE: these are the only lints we explicitly want to configure for p384
 [lints.rust.unexpected_cfgs]
