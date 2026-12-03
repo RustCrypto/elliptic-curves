@@ -4,7 +4,10 @@ use elliptic_curve::{NonZeroScalar, common::getrandom::SysRng, ops::Reduce};
 use hex_literal::hex;
 use proptest::prelude::*;
 
-use sm2::{FieldBytes, Scalar, Sm2, pke::DecryptingKey};
+use sm2::{
+    FieldBytes, Scalar, Sm2,
+    pke::{Cipher, DecryptingKey, Mode},
+};
 
 // private key bytes
 const PRIVATE_KEY: [u8; 32] =
@@ -55,6 +58,27 @@ fn encrypt_uses_uncompressed_c1() {
     assert_eq!(cipher_bytes[0], 0x04);
     assert_eq!(cipher_bytes.len(), CIPHER.len());
     assert_eq!(dk.decrypt(&cipher_bytes).unwrap(), MSG);
+}
+
+#[test]
+fn decrypt_cipher_with_buf_clears_output_when_c3_mismatches() {
+    let dk = DecryptingKey::new(
+        NonZeroScalar::<Sm2>::try_from(PRIVATE_KEY.as_ref() as &[u8])
+            .unwrap()
+            .into(),
+    );
+    let mut ciphertext = dk.encrypting_key().encrypt(&mut SysRng, MSG).unwrap();
+    // C1C3C2 layout: uncompressed C1 (65 bytes), then the 32-byte C3 digest.
+    assert_eq!(ciphertext[0], 0x04);
+    ciphertext[65] ^= 0x01;
+
+    let cipher = Cipher::<Sm2>::from_slice(&ciphertext, Mode::C1C3C2).unwrap();
+    let mut buf = [0xff; MSG.len()];
+    assert!(dk.decrypt_cipher_with_buf(&cipher, &mut buf).is_err());
+    assert!(
+        buf.iter().all(|&byte| byte == 0),
+        "unverified plaintext left in buffer: {buf:?}"
+    );
 }
 
 #[test]
