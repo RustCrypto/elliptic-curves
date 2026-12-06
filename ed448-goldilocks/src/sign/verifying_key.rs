@@ -197,7 +197,9 @@ impl VerifyingKey {
         Ok(Self { compressed, point })
     }
 
-    /// Create a context for this verifying key that can be used with [`signature::DigestVerifier`].
+    /// Create a context for this verifying key. [`signature::Verifier`] verifies
+    /// Ed448 (PureEdDSA) with this context; [`signature::DigestVerifier`]
+    /// verifies Ed448ph with this context.
     pub fn with_context<'k, 'v>(&'k self, context: &'v [u8]) -> Context<'k, 'v, Self> {
         Context {
             key: self,

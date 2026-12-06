@@ -422,8 +422,10 @@ impl SigningKey {
         self.secret.public_key
     }
 
-    /// Create a signing context that can be used for Ed448ph with
-    /// [`signature::DigestSigner`]
+    /// Create a signing context. With [`signature::Signer`] it signs with Ed448
+    /// (PureEdDSA) using this context; with [`signature::DigestSigner`] or
+    /// [`signature::hazmat::PrehashSigner`] it signs with Ed448ph (HashEdDSA)
+    /// using this context.
     pub fn with_context<'k, 'v>(&'k self, context: &'v [u8]) -> Context<'k, 'v, Self> {
         Context {
             key: self,
@@ -441,8 +443,9 @@ impl SigningKey {
         sig.into()
     }
 
-    /// Sign a `message` in the given `context` with this [`SigningKey`] using the Ed448ph algorithm
-    /// defined in [RFC8032 §5.2](https://datatracker.ietf.org/doc/html/rfc8032#section-5.2).
+    /// Sign a `message` in the given `context` with this [`SigningKey`] using
+    /// the Ed448 algorithm (PureEdDSA, not Ed448ph) defined in
+    /// [RFC8032 §5.2](https://datatracker.ietf.org/doc/html/rfc8032#section-5.2).
     pub fn sign_ctx(&self, context: &[u8], message: &[u8]) -> Result<Signature, Error> {
         let sig = self.secret.sign_ctx(context, message)?;
         Ok(sig.into())

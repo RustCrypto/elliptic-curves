@@ -1,4 +1,4 @@
-/// Ed448 contexts as used by Ed448ph.
+/// Ed448 contexts, used by both Ed448 with a context and Ed448ph.
 ///
 /// Contexts are domain separator strings that can be used to isolate uses of
 /// the algorithm between different protocols (which is very hard to reliably do
