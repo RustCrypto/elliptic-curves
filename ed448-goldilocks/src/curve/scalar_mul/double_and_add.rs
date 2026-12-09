@@ -12,7 +12,7 @@ pub(crate) fn double_and_add(point: &ExtendedPoint, s_bits: [bool; 448]) -> Exte
         result = result.double();
 
         let mut p = ExtendedPoint::IDENTITY;
-        p.conditional_assign(point, Choice::from(bit as u8));
+        p.conditional_assign(point, Choice::from(u8::from(bit)));
         result = result.to_extended().add_extended(&p);
     }
 

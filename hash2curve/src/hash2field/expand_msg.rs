@@ -35,7 +35,12 @@ pub trait ExpandMsg<K> {
     /// Expands `msg` to the required number of bytes.
     ///
     /// Returns an expander that can be used to call `read` until enough
-    /// bytes have been consumed
+    /// bytes have been consumed.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the implementation rejects the domain separation tag
+    /// or the requested output length.
     fn expand_message<'dst>(
         msg: &[&[u8]],
         dst: &'dst [&[u8]],
@@ -129,7 +134,7 @@ impl<'a, L: ArraySize> Domain<'a, L> {
             Self::Hashed(d) => hash.update(d),
             Self::Array(d) => {
                 for d in d.iter() {
-                    hash.update(d)
+                    hash.update(d);
                 }
             }
         }

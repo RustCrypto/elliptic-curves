@@ -51,5 +51,8 @@ serde = ["dep:serdect", "ed448?/serde_bytes"]
 harness = false
 name = "bench"
 
+[lints]
+workspace = true
+
 [package.metadata.docs.rs]
 all-features = true

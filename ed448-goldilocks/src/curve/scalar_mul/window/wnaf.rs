@@ -25,9 +25,8 @@ impl LookupTable {
     pub fn select(&self, index: u32) -> ProjectiveNielsPoint {
         let mut result = ProjectiveNielsPoint::IDENTITY;
 
-        for i in 1..9 {
-            let swap = index.ct_eq(&(i as u32));
-            result.conditional_assign(&self.0[i - 1], swap);
+        for (i, point) in (1u32..).zip(&self.0) {
+            result.conditional_assign(point, index.ct_eq(&i));
         }
         result
     }

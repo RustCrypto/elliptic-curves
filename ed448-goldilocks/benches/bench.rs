@@ -1,3 +1,7 @@
+//! Benchmarks for Ed448, Decaf448, and X448.
+
+#![allow(missing_docs, reason = "benchmark")]
+
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use ed448_goldilocks::{
     Decaf448, DecafPoint, DecafScalar, Ed448, EdwardsPoint, EdwardsScalar, MontgomeryPoint,
