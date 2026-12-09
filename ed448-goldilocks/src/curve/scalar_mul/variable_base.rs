@@ -20,10 +20,10 @@ pub fn variable_base(point: &ExtendedPoint, s: &EdwardsScalar) -> ExtensiblePoin
         let mask = scalar[i] >> 7;
         let sign = mask & 0x1;
         // Use the mask to get the absolute value of scalar
-        let abs_value = ((scalar[i] + mask) ^ mask) as u32;
+        let abs_value = ((scalar[i] + mask) ^ mask).cast_unsigned();
 
-        let mut neg_P = lookup.select(abs_value);
-        neg_P.conditional_negate(Choice::from((sign) as u8));
+        let mut neg_P = lookup.select(u32::from(abs_value));
+        neg_P.conditional_negate(Choice::from(sign.cast_unsigned()));
 
         result = result.to_extended().add_projective_niels(&neg_P);
     }

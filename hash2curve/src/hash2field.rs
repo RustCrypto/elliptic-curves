@@ -38,6 +38,8 @@ where
             L::USIZE.saturating_mul(N) <= u16::MAX as usize,
             "The product of `L` and `N` must not exceed `u16::MAX`."
         );
+        // The bound above and nonzero L guarantee that N fits in u16.
+        #[allow(clippy::cast_possible_truncation)]
         NonZeroU16::new(L::U16 * N as u16).expect("N is greater than 0")
     };
     let mut tmp = Array::<u8, L>::default();

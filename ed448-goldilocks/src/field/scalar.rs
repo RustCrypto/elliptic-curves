@@ -9,10 +9,7 @@ use core::{
 };
 use elliptic_curve::{
     CurveArithmetic, Generate, PrimeField,
-    array::{
-        Array, ArraySize,
-        typenum::{Prod, Unsigned},
-    },
+    array::{Array, ArraySize, typenum::Prod},
     bigint::{Limb, U448, U896, Word, modular::Retrieve},
     consts::U2,
     ctutils::{self, CtSelect},
@@ -119,7 +116,7 @@ impl<C: CurveWithScalar> ctutils::CtEq for Scalar<C> {
     }
 }
 
-impl<C: CurveWithScalar> ctutils::CtSelect for Scalar<C> {
+impl<C: CurveWithScalar> CtSelect for Scalar<C> {
     fn ct_select(&self, other: &Self, choice: ctutils::Choice) -> Self {
         ConditionallySelectable::conditional_select(self, other, choice.into())
     }
@@ -202,13 +199,13 @@ define_add_variants!(GENERIC = C: CurveWithScalar, LHS = Scalar<C>, RHS = Scalar
 
 impl<C: CurveWithScalar> AddAssign for Scalar<C> {
     fn add_assign(&mut self, rhs: Self) {
-        *self = *self + rhs
+        *self = *self + rhs;
     }
 }
 
 impl<C: CurveWithScalar> AddAssign<&Scalar<C>> for Scalar<C> {
     fn add_assign(&mut self, rhs: &Scalar<C>) {
-        *self = *self + rhs
+        *self = *self + rhs;
     }
 }
 
@@ -224,13 +221,13 @@ define_mul_variants!(GENERIC = C: CurveWithScalar, LHS = Scalar<C>, RHS = Scalar
 
 impl<C: CurveWithScalar> MulAssign for Scalar<C> {
     fn mul_assign(&mut self, rhs: Self) {
-        *self = *self * rhs
+        *self = *self * rhs;
     }
 }
 
 impl<C: CurveWithScalar> MulAssign<&Scalar<C>> for Scalar<C> {
     fn mul_assign(&mut self, rhs: &Scalar<C>) {
-        *self = *self * rhs
+        *self = *self * rhs;
     }
 }
 
@@ -246,13 +243,13 @@ define_sub_variants!(GENERIC = C: CurveWithScalar, LHS = Scalar<C>, RHS = Scalar
 
 impl<C: CurveWithScalar> SubAssign for Scalar<C> {
     fn sub_assign(&mut self, rhs: Self) {
-        *self = *self - rhs
+        *self = *self - rhs;
     }
 }
 
 impl<C: CurveWithScalar> SubAssign<&Scalar<C>> for Scalar<C> {
     fn sub_assign(&mut self, rhs: &Scalar<C>) {
-        *self = *self - rhs
+        *self = *self - rhs;
     }
 }
 
@@ -425,10 +422,7 @@ impl<C: CurveWithScalar> TryFrom<&[u8]> for Scalar<C> {
     type Error = &'static str;
 
     fn try_from(bytes: &[u8]) -> Result<Self, Self::Error> {
-        if bytes.len() != C::ReprSize::USIZE {
-            return Err("invalid byte length");
-        }
-        let scalar_bytes = ScalarBytes::<C>::try_from(bytes).expect("invalid scalar bytes");
+        let scalar_bytes = ScalarBytes::<C>::try_from(bytes).map_err(|_| "invalid byte length")?;
         Option::<Scalar<C>>::from(Scalar::from_canonical_bytes(&scalar_bytes))
             .ok_or("scalar was not canonically encoded")
     }
@@ -641,33 +635,39 @@ impl<C: CurveWithScalar> Scalar<C> {
     }
 
     /// Compute `self` + `rhs` mod ℓ
+    #[must_use]
     pub const fn addition(&self, rhs: &Self) -> Self {
         Self::new(self.scalar.add_mod(&rhs.scalar, ORDER.as_nz_ref()))
     }
 
     /// Compute `self` + `self` mod ℓ
+    #[must_use]
     pub const fn double(&self) -> Self {
         Self::new(self.scalar.double_mod(ORDER.as_nz_ref()))
     }
 
     /// Compute `self` - `rhs` mod ℓ
+    #[must_use]
     pub const fn subtract(&self, rhs: &Self) -> Self {
         Self::new(self.scalar.sub_mod(&rhs.scalar, ORDER.as_nz_ref()))
     }
 
     /// Compute `self` * `rhs` mod ℓ
+    #[must_use]
     pub const fn multiply(&self, rhs: &Self) -> Self {
         let wide_value = self.scalar.widening_mul(&rhs.scalar);
         Self::new(U448::rem_wide_vartime(wide_value, ORDER.as_nz_ref()))
     }
 
     /// Square this scalar
+    #[must_use]
     pub const fn square(&self) -> Self {
         let value = self.scalar.widening_square();
         Self::new(U448::rem_wide_vartime(value, ORDER.as_nz_ref()))
     }
 
     /// Is this scalar equal to zero?
+    #[must_use]
     pub fn is_zero(&self) -> Choice {
         self.scalar.is_zero().into()
     }
@@ -693,8 +693,8 @@ impl<C: CurveWithScalar> Scalar<C> {
 
         // radix-16
         for i in 0..56 {
-            output[2 * i] = bot_half(bytes[i]) as i8;
-            output[2 * i + 1] = top_half(bytes[i]) as i8;
+            output[2 * i] = bot_half(bytes[i]).cast_signed();
+            output[2 * i + 1] = top_half(bytes[i]).cast_signed();
         }
         // re-center co-efficients to be between [-8, 8)
         for i in 0..112 {
@@ -708,6 +708,7 @@ impl<C: CurveWithScalar> Scalar<C> {
 
     // XXX: Better if this method returns an array of 448 items
     /// Returns the bits of the scalar in little-endian order.
+    #[must_use]
     pub fn bits(&self) -> [bool; 448] {
         let mut bits = [false; 448];
         let mut i = 0;
@@ -726,11 +727,13 @@ impl<C: CurveWithScalar> Scalar<C> {
     }
 
     /// Convert this `Scalar` to a little-endian byte array.
+    #[must_use]
     pub fn to_bytes(&self) -> [u8; 56] {
         self.scalar.to_le_byte_array().0
     }
 
     /// Invert this scalar
+    #[must_use]
     pub fn invert(&self) -> Self {
         Self::conditional_select(
             &self.exp_vartime(&[
@@ -749,6 +752,7 @@ impl<C: CurveWithScalar> Scalar<C> {
 
     /// Exponentiates `self` by `exp`, where `exp` is a little-endian order integer
     /// exponent.
+    #[must_use]
     pub const fn exp_vartime(&self, exp: &[u64]) -> Self {
         let mut res = Self::ONE;
 
@@ -771,6 +775,7 @@ impl<C: CurveWithScalar> Scalar<C> {
     }
 
     /// Return the square root of this scalar, if it is a quadratic residue.
+    #[must_use]
     pub fn sqrt(&self) -> CtOption<Self> {
         let ss = self.pow([
             0x48de30a4aad6113d,
@@ -785,6 +790,7 @@ impl<C: CurveWithScalar> Scalar<C> {
     }
 
     /// Halves a Scalar modulo the prime
+    #[must_use]
     pub fn div_by_2(&self) -> Self {
         let is_odd = self.scalar.is_odd();
         let if_odd = self.scalar + *ORDER;

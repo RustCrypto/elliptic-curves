@@ -37,6 +37,8 @@ jobs:
         with:
           toolchain: stable
       - run: cargo doc --workspace --all-features --no-deps
+        env:
+          CARGO_BUILD_WARNINGS: deny
 
   rustfmt:
     runs-on: ubuntu-latest
