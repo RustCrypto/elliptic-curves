@@ -37,22 +37,34 @@ fn verify_test_vector() {
     let sk = SigningKey::from_slice(&PRIVATE_KEY).unwrap();
     let vk = VerifyingKey::from_bytes(&PUBLIC_KEY).unwrap();
 
-    assert_eq!(sk.verifying_key().to_bytes(), vk.to_bytes());
+    assert_eq!(sk.verifying_key().as_affine(), vk.as_affine());
 
     let sig = Signature::try_from(&SIG).unwrap();
 
     assert!(vk.verify(MSG.as_slice(), &sig).is_ok());
 }
 
-prop_compose! {
-    fn signing_key()(bytes in any::<[u8; 32]>()) -> SigningKey {
-        loop {
-            let scalar = <Scalar as Reduce<FieldBytes>>::reduce(&bytes.into());
-            if let Some(scalar) = Option::from(NonZeroScalar::new(scalar)) {
-                return SigningKey::from_nonzero_scalar(scalar);
-            }
-        }
-    }
+#[test]
+fn signing_key_rejects_zero_scalar() {
+    use bignp256::BignP256;
+    use elliptic_curve::{Curve, field::uint_to_bytes};
+
+    let order = uint_to_bytes::<BignP256>(BignP256::ORDER.as_ref());
+    assert!(signing_key_from_bytes([0; 32]).is_none());
+    assert!(signing_key_from_bytes(order.into()).is_none());
+    assert_eq!(
+        signing_key_from_bytes(PRIVATE_KEY).unwrap().to_bytes(),
+        FieldBytes::from(PRIVATE_KEY)
+    );
+}
+
+fn signing_key_from_bytes(bytes: [u8; 32]) -> Option<SigningKey> {
+    let scalar = <Scalar as Reduce<FieldBytes>>::reduce(&bytes.into());
+    Option::from(NonZeroScalar::new(scalar)).map(SigningKey::from_nonzero_scalar)
+}
+
+fn signing_key() -> impl Strategy<Value = SigningKey> {
+    any::<[u8; 32]>().prop_filter_map("scalar must be nonzero", signing_key_from_bytes)
 }
 
 proptest! {
