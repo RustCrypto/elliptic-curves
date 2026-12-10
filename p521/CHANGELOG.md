@@ -4,6 +4,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.14.1 (2026-12-09)
+### Security
+- **Rotate a P-521 ECDSA key before signing again** if any signer used it with
+  `ecdsa` 0.17.0-rc.23 or 0.17.0 to deterministically sign a prehash of 66 bytes
+  or more, or if you cannot rule out that use. Keys used exclusively for ordinary
+  P-521/SHA-512 signing can stay in use. See the [key rotation guidance](README.md).
+- Require `ecdsa` 0.17.1, which fixes the conversion of long P-521 prehashes ([#2010]).
+  Signing the same long prehash with the same key before and after the fix can
+  expose the key. Old signatures over long prehashes may fail verification.
+
+### Changed
+- Raise the minimum supported Rust version to 1.87 and require `elliptic-curve`
+  0.14.3 ([#1976]).
+
+[#1976]: https://github.com/RustCrypto/elliptic-curves/pull/1976
+[#2010]: https://github.com/RustCrypto/elliptic-curves/pull/2010
+
 ## 0.14.0 (2026-07-08)
 ### Added
 - Implement `EcdsaCurve` ([#1019])

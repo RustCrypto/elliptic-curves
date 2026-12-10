@@ -13,6 +13,13 @@ use elliptic_curve::{
 };
 use primeorder::wnaf;
 
+// Published primefield 0.14.0 and wnaf 0.14.1 macros use these names at the call site.
+#[allow(unused_imports)]
+use elliptic_curve::{
+    ff::PrimeField,
+    subtle::{ConstantTimeEq, CtOption},
+};
+
 #[cfg(feature = "serde")]
 use {
     elliptic_curve::ScalarValue,
