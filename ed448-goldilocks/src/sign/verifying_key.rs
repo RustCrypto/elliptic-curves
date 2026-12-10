@@ -174,16 +174,23 @@ impl<'de> serdect::serde::Deserialize<'de> for VerifyingKey {
 
 impl VerifyingKey {
     /// Convert this verifying key into byte slice
+    #[must_use]
     pub fn to_bytes(&self) -> PointBytes {
         self.compressed.to_bytes()
     }
 
     /// View this public key as a byte slice.
+    #[must_use]
     pub fn as_bytes(&self) -> &PointBytes {
         self.compressed.as_bytes()
     }
 
     /// Construct a `VerifyingKey` from a slice of bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the bytes fail to decode to a nonidentity point
+    /// in the prime-order subgroup.
     pub fn from_bytes(bytes: &PointBytes) -> Result<Self, Error> {
         let compressed = CompressedEdwardsY(*bytes);
         let point = compressed
@@ -198,6 +205,7 @@ impl VerifyingKey {
     }
 
     /// Create a context for this verifying key that can be used with [`signature::DigestVerifier`].
+    #[must_use]
     pub fn with_context<'k, 'v>(&'k self, context: &'v [u8]) -> Context<'k, 'v, Self> {
         Context {
             key: self,
@@ -206,6 +214,7 @@ impl VerifyingKey {
     }
 
     /// Return the verifying key in Edwards form.
+    #[must_use]
     pub fn to_edwards(self) -> EdwardsPoint {
         self.point
     }
@@ -218,6 +227,10 @@ impl VerifyingKey {
     ///
     /// Note: this function is not constant-time; it assumes that the
     /// public key and signature value are public data.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if signature verification fails.
     pub fn verify_raw(&self, signature: &Signature, message: &[u8]) -> Result<(), Error> {
         self.verify_inner(signature, 0, &[], message)
     }
@@ -231,6 +244,10 @@ impl VerifyingKey {
     ///
     /// Note: this function is not constant-time; it assumes that the
     /// public key and signature value are public data.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the context exceeds 255 bytes or signature verification fails.
     pub fn verify_ctx(self, sig: &Signature, ctx: &[u8], message: &[u8]) -> Result<(), Error> {
         self.verify_inner(sig, 0, ctx, message)
     }
@@ -247,6 +264,10 @@ impl VerifyingKey {
     ///
     /// Note: this function is not constant-time; it assumes that the
     /// public key and signature value are public data.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the context exceeds 255 bytes or signature verification fails.
     pub fn verify_prehashed<D>(
         self,
         sig: &Signature,
@@ -289,7 +310,7 @@ impl VerifyingKey {
 
         // SHAKE256(dom4(F, C) || R || A || PH(M), 114) -> scalar k
         let mut bytes = WideEdwardsScalarBytes::default();
-        let ctx_len = ctx.len() as u8;
+        let ctx_len = u8::try_from(ctx.len()).map_err(|_| SigningError::PrehashedContextLength)?;
         let mut reader = Shake256::default()
             .chain(HASH_HEAD)
             .chain([phflag])
@@ -316,6 +337,26 @@ impl VerifyingKey {
 mod tests {
     use super::*;
     use crate::{PUBLIC_KEY_LENGTH, PreHasherXof, SecretKey, SigningKey};
+
+    #[cfg(feature = "alloc")]
+    #[test]
+    fn context_length_limit() {
+        let key = SigningKey::from(&SecretKey::default());
+        let ctx = [0u8; 256];
+        let sig = key.sign_ctx(&ctx[..255], b"message").unwrap();
+        let verifying_key = key.verifying_key();
+        verifying_key
+            .verify_ctx(&sig, &ctx[..255], b"message")
+            .unwrap();
+
+        let err = verifying_key
+            .verify_ctx(&sig, &ctx, b"message")
+            .unwrap_err();
+        assert_eq!(
+            core::error::Error::source(&err).and_then(|e| e.downcast_ref::<SigningError>()),
+            Some(&SigningError::PrehashedContextLength),
+        );
+    }
 
     struct Ed448TestVector<'a> {
         s: &'a str,

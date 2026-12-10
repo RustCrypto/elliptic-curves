@@ -1,3 +1,7 @@
+//! Benchmarks for Ed448, Decaf448, and X448.
+
+#![allow(missing_docs, reason = "benchmark")]
+
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use ed448_goldilocks::{
     Decaf448, DecafPoint, DecafScalar, Ed448, EdwardsPoint, EdwardsScalar, MontgomeryPoint,
@@ -47,7 +51,7 @@ pub fn ed448(c: &mut Criterion) {
 
     group.bench_function("compress", |b| {
         b.iter_batched(
-            || EdwardsPoint::generate(),
+            EdwardsPoint::generate,
             |point| point.to_bytes(),
             BatchSize::SmallInput,
         )
@@ -105,7 +109,7 @@ pub fn decaf448(c: &mut Criterion) {
 
     group.bench_function("encode", |b| {
         b.iter_batched(
-            || DecafPoint::generate(),
+            DecafPoint::generate,
             |point| point.to_bytes(),
             BatchSize::SmallInput,
         )

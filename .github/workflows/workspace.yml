@@ -37,6 +37,8 @@ jobs:
         with:
           toolchain: stable
       - run: cargo doc --workspace --all-features --no-deps
+        env:
+          CARGO_BUILD_WARNINGS: deny
 
   rustfmt:
     runs-on: ubuntu-latest
@@ -52,4 +54,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: crate-ci/typos@v1.49.0
+      - uses: crate-ci/typos@v1.52.2

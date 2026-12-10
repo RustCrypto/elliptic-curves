@@ -19,7 +19,7 @@ impl CurveWithScalar for Decaf448 {
         Scalar::new(U448::rem_wide_vartime(value, ORDER.as_nz_ref()))
     }
 
-    fn from_canonical_bytes(bytes: &ScalarBytes<Self>) -> subtle::CtOption<Scalar<Self>> {
+    fn from_canonical_bytes(bytes: &ScalarBytes<Self>) -> CtOption<Scalar<Self>> {
         // Check that the 10 high bits are not set
         let is_valid = (bytes[55] >> 6).ct_eq(&0);
         let bytes: [u8; 56] = core::array::from_fn(|i| bytes[i]);
@@ -42,6 +42,7 @@ pub type DecafScalar = Scalar<Decaf448>;
 impl DecafScalar {
     /// Construct a `Scalar` by reducing a 896-bit little-endian integer
     /// modulo the group order ℓ.
+    #[must_use]
     pub fn from_bytes_mod_order_wide(input: &WideDecafScalarBytes) -> DecafScalar {
         Decaf448::from_bytes_mod_order_wide(input)
     }

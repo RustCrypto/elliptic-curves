@@ -108,11 +108,8 @@ impl ExpandedSecretKey {
     }
 
     fn sign_inner(&self, phflag: u8, ctx: &[u8], m: &[u8]) -> Result<InnerSignature, SigningError> {
-        if ctx.len() > 255 {
-            return Err(SigningError::PrehashedContextLength);
-        }
+        let ctx_len = u8::try_from(ctx.len()).map_err(|_| SigningError::PrehashedContextLength)?;
         // SHAKE256(dom4(F, C) || prefix || PH(M), 114) -> scalar r
-        let ctx_len = ctx.len() as u8;
         let mut reader = Shake256::default()
             .chain(HASH_HEAD)
             .chain([phflag])

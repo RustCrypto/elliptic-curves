@@ -16,6 +16,21 @@ purpose curve arithmetic support implemented in terms of traits from the
 
 ## ⚠️ Security Warning
 
+### December 2026 security notice
+
+We are assessing public reports about the security of P-256. As a precaution,
+we recommend against choosing P-256 for new applications.
+
+Unfortunately, the reports give too little detail to estimate the cost of a new
+attack or determine whether it would apply to other elliptic curves of
+comparable size.
+
+We recommend new applications choose post-quantum algorithms:
+- [`ml-kem`]: post-quantum key exchange/agreement
+- [`ml-dsa`]: post-quantum signature algorithm
+
+### Unaudited
+
 The elliptic curve arithmetic contained in this crate has never been
 independently audited!
 
@@ -63,10 +78,10 @@ dual licensed as above, without any additional terms or conditions.
 [crate-link]: https://crates.io/crates/p256
 [docs-image]: https://docs.rs/p256/badge.svg
 [docs-link]: https://docs.rs/p256/
-[build-image]: https://github.com/RustCrypto/elliptic-curves/actions/workflows/p256.yml/badge.svg
+[build-image]: https://github.com/RustCrypto/elliptic-curves/actions/workflows/p256.yml/badge.svg?branch=master&event=push
 [build-link]: https://github.com/RustCrypto/elliptic-curves/actions/workflows/p256.yml
 [license-image]: https://img.shields.io/badge/license-Apache2.0/MIT-blue.svg
-[rustc-image]: https://img.shields.io/badge/rustc-1.85+-blue.svg
+[rustc-image]: https://img.shields.io/badge/rustc-1.87+-blue.svg
 [chat-image]: https://img.shields.io/badge/zulip-join_chat-blue.svg
 [chat-link]: https://rustcrypto.zulipchat.com/#narrow/stream/260040-elliptic-curves
 
@@ -74,6 +89,8 @@ dual licensed as above, without any additional terms or conditions.
 
 [RustCrypto]: https://github.com/rustcrypto/
 [`elliptic-curve`]: https://github.com/RustCrypto/traits/tree/master/elliptic-curve
+[`ml-kem`]: https://docs.rs/ml-kem
+[`ml-dsa`]: https://docs.rs/ml-dsa
 [ECDH]: https://en.wikipedia.org/wiki/Elliptic-curve_Diffie-Hellman
 [ECDSA]: https://en.wikipedia.org/wiki/Elliptic_Curve_Digital_Signature_Algorithm
 [SP 800-186]: https://csrc.nist.gov/publications/detail/sp/800-186/final

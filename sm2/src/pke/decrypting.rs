@@ -213,8 +213,10 @@ where
     Update::update(&mut digest, y);
     FixedOutputReset::finalize_into_reset(&mut digest, &mut u);
 
-    // If 𝑢 ≠ 𝐶3, output “ERROR” and exit
-    if cipher.c3 != u {
+    // If 𝑢 ≠ 𝐶3, output “ERROR” and exit.
+    // Do not leave unverified plaintext in the caller's buffer.
+    if !bool::from(cipher.c3.as_slice().ct_eq(u.as_slice())) {
+        out.fill(0);
         return Err(Error);
     }
 

@@ -26,6 +26,7 @@ impl AffinePoint {
     };
 
     /// Standard compression; store Y and sign of X
+    #[must_use]
     pub fn compress(&self) -> CompressedEdwardsY {
         let affine_x = self.x;
         let affine_y = self.y;
@@ -36,11 +37,12 @@ impl AffinePoint {
 
         let y_bytes = affine_y.to_bytes();
         compressed_bytes[..y_bytes.len()].copy_from_slice(&y_bytes[..]);
-        *compressed_bytes.last_mut().expect("at least one byte") = sign << 7;
+        compressed_bytes[56] = sign << 7;
         CompressedEdwardsY(compressed_bytes)
     }
 
     /// Check if this point is on the curve
+    #[must_use]
     pub fn is_on_curve(&self) -> Choice {
         // X^2 + Y^2 == 1 + D * X^2 * Y^2
 
@@ -53,6 +55,7 @@ impl AffinePoint {
     }
 
     /// Convert to edwards extended point
+    #[must_use]
     pub fn to_edwards(&self) -> EdwardsPoint {
         EdwardsPoint {
             X: self.x,
@@ -63,11 +66,13 @@ impl AffinePoint {
     }
 
     /// The X coordinate
+    #[must_use]
     pub fn x(&self) -> [u8; 56] {
         self.x.to_bytes()
     }
 
     /// The Y coordinate
+    #[must_use]
     pub fn y(&self) -> [u8; 56] {
         self.y.to_bytes()
     }
@@ -310,7 +315,7 @@ pub struct CompressedEdwardsY(pub PointBytes);
 
 impl elliptic_curve::zeroize::Zeroize for CompressedEdwardsY {
     fn zeroize(&mut self) {
-        self.0.zeroize()
+        self.0.zeroize();
     }
 }
 
@@ -486,19 +491,16 @@ impl CompressedEdwardsY {
     /// - if bits 448 to 454 of the encoding are not zero.
     /// - if the \\(y\\)-coordinate is not less than the field modulus.
     /// - if the input is not the \\(y\\)-coordinate of a curve point.
+    #[must_use]
     pub fn decompress_unchecked(&self) -> CtOption<AffinePoint> {
-        // Safe to unwrap here as the underlying data structure is a slice
-        let (sign, b) = self.0.split_last().expect("slice is non-empty");
-
-        let mut y_bytes: [u8; 56] = [0; 56];
-        y_bytes.copy_from_slice(b);
+        let [y_bytes @ .., sign] = &self.0;
 
         // RFC 8032 section 5.2.3, step 1: "The y-coordinate is recovered simply by
         // clearing this bit.  If the resulting value is >= p, decoding fails."
         //
         // A set bit among 448-454 leaves y >= 2^448 > p, so both checks below are that rule.
         let unused_bits_clear = (sign & 0x7f).ct_eq(&0);
-        let y_canonical = FieldElement::from_repr(&y_bytes);
+        let y_canonical = FieldElement::from_repr(y_bytes);
         let is_canonical = unused_bits_clear & y_canonical.is_some();
 
         // Recover x using y
@@ -525,17 +527,20 @@ impl CompressedEdwardsY {
     /// - if the input is not the \\(y\\)-coordinate of a curve point.
     /// - if the input point is not on the curve.
     /// - if the input point has nonzero torsion component.
+    #[must_use]
     pub fn decompress(&self) -> CtOption<AffinePoint> {
         self.decompress_unchecked()
             .and_then(|pt| CtOption::new(pt, pt.is_on_curve() & pt.to_edwards().is_torsion_free()))
     }
 
     /// View this `CompressedEdwardsY` as an array of bytes.
+    #[must_use]
     pub const fn as_bytes(&self) -> &PointBytes {
         &self.0
     }
 
     /// Copy this `CompressedEdwardsY` to an array of bytes.
+    #[must_use]
     pub const fn to_bytes(&self) -> PointBytes {
         self.0
     }

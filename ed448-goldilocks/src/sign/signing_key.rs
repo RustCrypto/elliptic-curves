@@ -207,12 +207,9 @@ impl TryFrom<&[u8]> for SigningKey {
     type Error = &'static str;
 
     fn try_from(value: &[u8]) -> Result<Self, Self::Error> {
-        if value.len() != SECRET_KEY_LENGTH {
-            return Err("Invalid length for a signing key");
-        }
-        Ok(Self::from(
-            EdwardsScalarBytes::try_from(value).expect("Invalid length"),
-        ))
+        EdwardsScalarBytes::try_from(value)
+            .map(Self::from)
+            .map_err(|_| "Invalid length for a signing key")
     }
 }
 
@@ -323,7 +320,7 @@ impl pkcs8::spki::DynSignatureAlgorithmIdentifier for SigningKey {
     ) -> pkcs8::spki::Result<pkcs8::spki::AlgorithmIdentifierOwned> {
         // See https://datatracker.ietf.org/doc/html/rfc8410 for id-Ed448
         Ok(pkcs8::spki::AlgorithmIdentifier {
-            oid: super::ALGORITHM_OID,
+            oid: ALGORITHM_OID,
             parameters: None,
         })
     }
@@ -343,8 +340,7 @@ impl TryFrom<&KeypairBytes> for SigningKey {
     type Error = pkcs8::Error;
 
     fn try_from(value: &KeypairBytes) -> Result<Self, Self::Error> {
-        let signing_key =
-            SigningKey::from(SecretKey::try_from(&value.secret_key[..]).expect("invalid length"));
+        let signing_key = SigningKey::from(SecretKey::from(value.secret_key));
 
         if let Some(public_bytes) = &value.public_key {
             let verifying_key = VerifyingKey::from_bytes(public_bytes.as_ref())
@@ -400,11 +396,13 @@ impl<'de> serdect::serde::Deserialize<'de> for SigningKey {
 
 impl SigningKey {
     /// Serialize this [`SigningKey`] as bytes.
+    #[must_use]
     pub fn to_bytes(&self) -> SecretKey {
         self.secret.seed
     }
 
     /// Serialize this [`SigningKey`] as a byte reference.
+    #[must_use]
     pub fn as_bytes(&self) -> &SecretKey {
         &self.secret.seed
     }
@@ -413,17 +411,20 @@ impl SigningKey {
     ///
     /// This is the scalar that is actually used for signing.
     /// Be warned, this is secret material that should be handled with care.
+    #[must_use]
     pub fn to_scalar(&self) -> EdwardsScalar {
         self.secret.scalar
     }
 
     /// Get the [`VerifyingKey`] for this [`SigningKey`].
+    #[must_use]
     pub fn verifying_key(&self) -> VerifyingKey {
         self.secret.public_key
     }
 
     /// Create a signing context that can be used for Ed448ph with
     /// [`signature::DigestSigner`]
+    #[must_use]
     pub fn with_context<'k, 'v>(&'k self, context: &'v [u8]) -> Context<'k, 'v, Self> {
         Context {
             key: self,
@@ -433,6 +434,11 @@ impl SigningKey {
 
     /// Sign a `message` with this [`SigningKey`] using the Ed448 algorithm
     /// defined in [RFC8032 §5.2](https://datatracker.ietf.org/doc/html/rfc8032#section-5.2).
+    #[allow(
+        clippy::missing_panics_doc,
+        reason = "the empty context always fits in one byte"
+    )]
+    #[must_use]
     pub fn sign_raw(&self, message: &[u8]) -> Signature {
         let sig = self
             .secret
@@ -441,8 +447,12 @@ impl SigningKey {
         sig.into()
     }
 
-    /// Sign a `message` in the given `context` with this [`SigningKey`] using the Ed448ph algorithm
+    /// Sign a `message` in the given `context` with this [`SigningKey`] using the Ed448 algorithm
     /// defined in [RFC8032 §5.2](https://datatracker.ietf.org/doc/html/rfc8032#section-5.2).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the context exceeds 255 bytes.
     pub fn sign_ctx(&self, context: &[u8], message: &[u8]) -> Result<Signature, Error> {
         let sig = self.secret.sign_ctx(context, message)?;
         Ok(sig.into())
@@ -450,6 +460,10 @@ impl SigningKey {
 
     /// Sign a `prehashed_message` with this [`SigningKey`] using the
     /// Ed448ph algorithm defined in [RFC8032 §5.2](https://datatracker.ietf.org/doc/html/rfc8032#section-5.2).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the context exceeds 255 bytes.
     pub fn sign_prehashed<D>(
         &self,
         context: Option<&[u8]>,
