@@ -37,7 +37,7 @@ impl PrimeCurveArithmetic for BignP256 {
 }
 
 impl PrimeCurveParams for BignP256 {
-    type PointArithmetic = point_arithmetic::EquationAIsGeneric;
+    type PointArithmetic = point_arithmetic::EquationAIsMinusThree;
     #[cfg(not(feature = "precomputed-tables"))]
     type Backend = primeorder::mul_backend::VariableOnly;
     #[cfg(feature = "precomputed-tables")]
