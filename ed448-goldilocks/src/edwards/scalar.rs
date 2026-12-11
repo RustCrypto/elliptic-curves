@@ -189,6 +189,41 @@ mod test {
         let expected_zero = zero.invert();
         assert_eq!(expected_zero, zero)
     }
+
+    #[test]
+    fn test_invert_matches_exp() {
+        use elliptic_curve::PrimeField;
+
+        // ℓ - 2 in little-endian 64-bit limbs
+        const L_MINUS_2: [u64; 7] = [
+            0x2378c292ab5844f1,
+            0x216cc2728dc58f55,
+            0xc44edb49aed63690,
+            0xffffffff7cca23e9,
+            0xffffffffffffffff,
+            0xffffffffffffffff,
+            0x3fffffffffffffff,
+        ];
+        let mut x = EdwardsScalar::from(0x0123_4567_89ab_cdefu64);
+        let edge = [
+            EdwardsScalar::ONE,
+            EdwardsScalar::from(2u8),
+            -EdwardsScalar::ONE,
+            -EdwardsScalar::from(2u8),
+            EdwardsScalar::TWO_INV,
+        ];
+        for e in &edge {
+            let inv = e.invert();
+            assert_eq!(inv, e.exp_vartime(&L_MINUS_2));
+            assert_eq!(inv * e, EdwardsScalar::ONE);
+        }
+        for _ in 0..256 {
+            x = x.square() + EdwardsScalar::from(7u8);
+            let inv = x.invert();
+            assert_eq!(inv, x.exp_vartime(&L_MINUS_2));
+            assert_eq!(inv * x, EdwardsScalar::ONE);
+        }
+    }
     #[test]
     fn test_serialise() {
         let scalar = EdwardsScalar::new(U448::from_be_hex(
