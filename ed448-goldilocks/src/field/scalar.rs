@@ -735,19 +735,79 @@ impl<C: CurveWithScalar> Scalar<C> {
     /// Invert this scalar
     #[must_use]
     pub fn invert(&self) -> Self {
-        Self::conditional_select(
-            &self.exp_vartime(&[
-                0x2378c292ab5844f1,
-                0x216cc2728dc58f55,
-                0xc44edb49aed63690,
-                0xffffffff7cca23e9,
-                0xffffffffffffffff,
-                0xffffffffffffffff,
-                0x3fffffffffffffff,
-            ]),
-            &Self::ZERO,
-            self.is_zero(),
-        )
+        // Computes `self^(ℓ - 2)` using a fixed addition chain with
+        // 439 squarings and 46 multiplications (vs. 448 squarings and
+        // 329 multiplications for square-and-multiply).
+        let t1 = self.square();
+        let t4 = t1.sqn(3);
+        let t5 = t4.multiply(self);
+        let t6 = t5.multiply(&t4);
+        let t7 = t6.square();
+        let t8 = t7.multiply(&t6);
+        let t9 = t8.multiply(&t4);
+        let t11 = t9.square().multiply(&t8);
+        let t12 = t11.multiply(&t8);
+        let t15 = t12.sqn(3);
+        let t16 = t15.multiply(self);
+        let t17 = t16.multiply(&t11);
+        let t18 = t17.multiply(&t5);
+        let t19 = t18.multiply(&t15);
+        let t20 = t19.multiply(&t18);
+        let t21 = t20.multiply(&t19);
+        let t22 = t21.multiply(&t20);
+        let t23 = t22.square();
+        let t24 = t23.multiply(&t22);
+        let t25 = t24.square();
+        let t26 = t25.square();
+        let t27 = t26.multiply(&t25);
+        let t28 = t27.multiply(self);
+        let t43 = t24.multiply(&t15);
+        let t48 = t27.sqn(18).multiply(&t28);
+
+        let s1 = t48.sqn(37).multiply(&t48);
+        let s2 = s1.sqn(74).multiply(&s1);
+        let mut res = s2.sqn(74).multiply(&s1);
+
+        for (n, t) in [
+            (13, &t16),
+            (7, &t19),
+            (3, &t28),
+            (6, &t18),
+            (13, &t21),
+            (7, &t18),
+            (8, &t43),
+            (6, &t8),
+            (11, &t18),
+            (18, &t7),
+            (0, &t43),
+            (8, &t22),
+            (6, &t18),
+            (5, &t11),
+            (8, &t16),
+            (18, &t23),
+            (7, &t19),
+            (3, &t26),
+            (3, &t1),
+            (11, &t17),
+            (16, &t21),
+            (14, &t11),
+            (15, &t20),
+            (9, &t48),
+            (9, &t21),
+        ] {
+            res = res.sqn(n).multiply(t);
+        }
+
+        Self::conditional_select(&res, &Self::ZERO, self.is_zero())
+    }
+
+    /// Square this scalar `n` times
+    fn sqn(&self, n: usize) -> Self {
+        let mut res = *self;
+        for _ in 0..n {
+            res = res.square();
+        }
+        res
     }
 
     /// Exponentiates `self` by `exp`, where `exp` is a little-endian order integer
