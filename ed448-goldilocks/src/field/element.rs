@@ -510,10 +510,155 @@ impl FieldElement {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use elliptic_curve::consts::U32;
+    use elliptic_curve::{bigint::U512, consts::U32};
     use hash2curve::{ExpandMsg, ExpandMsgXof, Expander};
     use hex_literal::hex;
+    use proptest::prelude::*;
     use shake::Shake256;
+
+    const P: U512 = U512::from_be_hex(
+        "0000000000000000fffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    );
+
+    const EDGES: [U512; 16] = [
+        U512::ZERO,
+        U512::ONE,
+        U512::from_u64(2),
+        U512::from_be_hex(
+            "0000000000000000000000000000000000000000000000000000000000000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        ),
+        U512::from_be_hex(
+            "0000000000000000000000000000000000000000000000000000000000000000ffffffffffffffff000000000000000000000000000000000000000000000000",
+        ),
+        U512::from_be_hex(
+            "000000000000000000000000000000000000000000000000000000000000000000000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        ),
+        U512::from_be_hex(
+            "000000000000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000ffffffff",
+        ),
+        U512::from_be_hex(
+            "00000000000000007fffffffffffffffffffffffffffffffffffffffffffffffffffffff7fffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        ),
+        U512::from_be_hex(
+            "000000000000000080000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ff",
+        ),
+        U512::from_be_hex(
+            "0000000000000000ffffffffffffffff000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        ),
+        U512::from_be_hex(
+            "0000000000000000fffffffffffffffffffffffffffffffffffffffffffffffffffffffe00000000000000000000000000000000000000000000000000000000",
+        ),
+        U512::from_be_hex(
+            "0000000000000000fffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffffffffffffffffffffffffffffffffffff0000000000000000",
+        ),
+        U512::from_be_hex(
+            "0000000000000000fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffffffffffffffffffffffffffffffffffffffffffffffffffffe",
+        ),
+        U512::from_be_hex(
+            "0000000000000000fffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        ),
+        U512::from_be_hex(
+            "0000000000000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffff00000000000000000000000000000000000000000000000000000000",
+        ),
+        U512::from_be_hex(
+            "0000000000000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        ),
+    ];
+
+    fn sub_modulus_once(x: U512) -> U512 {
+        if x >= P { x.wrapping_sub(&P) } else { x }
+    }
+
+    fn add_mod_p(a: U512, b: U512) -> U512 {
+        sub_modulus_once(a.wrapping_add(&b))
+    }
+
+    fn sub_mod_p(a: U512, b: U512) -> U512 {
+        sub_modulus_once(a.wrapping_add(&P).wrapping_sub(&b))
+    }
+
+    fn mul_mod_p(a: U512, b: U512) -> U512 {
+        let mut product = U512::ZERO;
+        for i in (0..448).rev() {
+            product = add_mod_p(product, product);
+            if b.bit_vartime(i) {
+                product = add_mod_p(product, a);
+            }
+        }
+        product
+    }
+
+    fn halve_mod_p(a: U512) -> U512 {
+        if a.bit_vartime(0) {
+            a.wrapping_add(&P).shr_vartime(1)
+        } else {
+            a.shr_vartime(1)
+        }
+    }
+
+    fn integer_mod_p(le_bytes: &[u8]) -> U512 {
+        let mut integer = U512::ZERO;
+        for byte in le_bytes.iter().rev() {
+            for i in (0..8).rev() {
+                integer = add_mod_p(integer, integer);
+                if byte >> i & 1 == 1 {
+                    integer = add_mod_p(integer, U512::ONE);
+                }
+            }
+        }
+        integer
+    }
+
+    fn to_le_bytes(integer: U512) -> [u8; 56] {
+        let mut bytes = [0; 56];
+        bytes.copy_from_slice(&integer.to_le_bytes()[..56]);
+        bytes
+    }
+
+    fn to_integer(element: FieldElement) -> U512 {
+        integer_mod_p(&element.to_bytes())
+    }
+
+    fn chunk_pattern(kind: u8, random: u64, width: u32) -> u64 {
+        let max = u64::MAX >> (64 - width);
+        match kind % 8 {
+            0 => 0,
+            1 => 1,
+            2 => max,
+            3 => max - 1,
+            4 => 1 << (width - 1),
+            5 => max >> 1,
+            _ => random & max,
+        }
+    }
+
+    fn field_bytes() -> impl Strategy<Value = [u8; 56]> {
+        let uniform = any::<[u8; 56]>();
+        let near_edge = (0..EDGES.len(), -2i8..=2).prop_map(|(i, offset)| {
+            let distance = U512::from_u8(offset.unsigned_abs());
+            let integer = if offset < 0 {
+                EDGES[i].wrapping_sub(&distance)
+            } else {
+                EDGES[i].wrapping_add(&distance)
+            };
+            to_le_bytes(integer)
+        });
+        let chunks = (
+            prop_oneof![Just(28u32), Just(32), Just(56), Just(64)],
+            any::<[(u8, u64); 16]>(),
+        )
+            .prop_map(|(width, chunks)| {
+                let mut integer = U512::ZERO;
+                for (i, (kind, random)) in (0u32..).zip(chunks) {
+                    if i * width < 448 {
+                        let chunk = U512::from_u64(chunk_pattern(kind, random, width));
+                        integer |= chunk.shl_vartime(i * width);
+                    }
+                }
+                to_le_bytes(integer)
+            });
+        prop_oneof![uniform, near_edge, chunks]
+    }
 
     fn assert_from_okm(dst: &[u8], msgs: &[(&[u8], [u8; 56], [u8; 56])]) {
         for (msg, expected_u0, expected_u1) in msgs {
@@ -599,5 +744,216 @@ mod tests {
             0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         ]);
         assert_eq!(three, nine.unchecked_sqrt());
+    }
+
+    #[test]
+    fn from_bytes_reduces_range_ends() {
+        let p = to_le_bytes(P);
+        let p_minus_one = to_le_bytes(P.wrapping_sub(&U512::ONE));
+        let p_plus_one = to_le_bytes(P.wrapping_add(&U512::ONE));
+        let mut one = [0; 56];
+        one[0] = 1;
+        let mut two_pow_224 = [0; 56];
+        two_pow_224[28] = 1;
+
+        assert_eq!(FieldElement::from_bytes(&[0; 56]).to_bytes(), [0; 56]);
+        assert_eq!(FieldElement::from_bytes(&one).to_bytes(), one);
+        assert_eq!(
+            FieldElement::from_bytes(&p_minus_one).to_bytes(),
+            p_minus_one
+        );
+        assert_eq!(FieldElement::from_bytes(&p).to_bytes(), [0; 56]);
+        assert_eq!(FieldElement::from_bytes(&p_plus_one).to_bytes(), one);
+        assert_eq!(
+            FieldElement::from_bytes(&[0xff; 56]).to_bytes(),
+            two_pow_224
+        );
+
+        assert_eq!(FieldElement::from_bytes(&[0; 56]), FieldElement::ZERO);
+        assert_eq!(FieldElement::from_bytes(&one), FieldElement::ONE);
+        assert_eq!(
+            FieldElement::from_bytes(&p_minus_one),
+            FieldElement::MINUS_ONE
+        );
+        assert_eq!(FieldElement::from_bytes(&p), FieldElement::ZERO);
+    }
+
+    #[test]
+    fn from_repr_refuses_non_canonical_range_ends() {
+        let p = to_le_bytes(P);
+        let p_minus_one = to_le_bytes(P.wrapping_sub(&U512::ONE));
+        let p_plus_one = to_le_bytes(P.wrapping_add(&U512::ONE));
+
+        assert_eq!(
+            FieldElement::from_repr(&[0; 56]).unwrap(),
+            FieldElement::ZERO
+        );
+        assert_eq!(
+            FieldElement::from_repr(&p_minus_one).unwrap(),
+            FieldElement::MINUS_ONE
+        );
+        assert!(bool::from(FieldElement::from_repr(&p).is_none()));
+        assert!(bool::from(FieldElement::from_repr(&p_plus_one).is_none()));
+        assert!(bool::from(FieldElement::from_repr(&[0xff; 56]).is_none()));
+    }
+
+    #[test]
+    fn edge_pairs_match_integer_arithmetic() {
+        for a in EDGES {
+            for b in EDGES {
+                let (a, b) = (to_le_bytes(a), to_le_bytes(b));
+                let (x, y) = (FieldElement::from_bytes(&a), FieldElement::from_bytes(&b));
+                let (a, b) = (integer_mod_p(&a), integer_mod_p(&b));
+
+                assert_eq!((x + y).to_bytes(), to_le_bytes(add_mod_p(a, b)));
+                assert_eq!((x - y).to_bytes(), to_le_bytes(sub_mod_p(a, b)));
+                assert_eq!((x * y).to_bytes(), to_le_bytes(mul_mod_p(a, b)));
+            }
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn from_bytes_matches_integer_reduction(a in field_bytes()) {
+            let x = FieldElement::from_bytes(&a);
+            prop_assert_eq!(x.to_bytes(), to_le_bytes(integer_mod_p(&a)));
+            prop_assert_eq!(
+                bool::from(FieldElement::from_repr(&a).is_some()),
+                x.to_bytes() == a
+            );
+        }
+
+        #[test]
+        fn add_matches_integer_arithmetic(a in field_bytes(), b in field_bytes()) {
+            let sum = FieldElement::from_bytes(&a) + FieldElement::from_bytes(&b);
+            let expected = add_mod_p(integer_mod_p(&a), integer_mod_p(&b));
+            prop_assert_eq!(sum.to_bytes(), to_le_bytes(expected));
+        }
+
+        #[test]
+        fn sub_matches_integer_arithmetic(a in field_bytes(), b in field_bytes()) {
+            let difference = FieldElement::from_bytes(&a) - FieldElement::from_bytes(&b);
+            let expected = sub_mod_p(integer_mod_p(&a), integer_mod_p(&b));
+            prop_assert_eq!(difference.to_bytes(), to_le_bytes(expected));
+        }
+
+        #[test]
+        fn mul_matches_integer_arithmetic(a in field_bytes(), b in field_bytes()) {
+            let product = FieldElement::from_bytes(&a) * FieldElement::from_bytes(&b);
+            let expected = mul_mod_p(integer_mod_p(&a), integer_mod_p(&b));
+            prop_assert_eq!(product.to_bytes(), to_le_bytes(expected));
+        }
+
+        #[test]
+        fn square_matches_integer_arithmetic(a in field_bytes()) {
+            let square = FieldElement::from_bytes(&a).square();
+            let a = integer_mod_p(&a);
+            prop_assert_eq!(square.to_bytes(), to_le_bytes(mul_mod_p(a, a)));
+        }
+
+        #[test]
+        fn neg_matches_integer_arithmetic(a in field_bytes()) {
+            let negated = -FieldElement::from_bytes(&a);
+            let expected = sub_mod_p(U512::ZERO, integer_mod_p(&a));
+            prop_assert_eq!(negated.to_bytes(), to_le_bytes(expected));
+        }
+
+        #[test]
+        fn double_matches_integer_arithmetic(a in field_bytes()) {
+            let doubled = FieldElement::from_bytes(&a).double();
+            let a = integer_mod_p(&a);
+            prop_assert_eq!(doubled.to_bytes(), to_le_bytes(add_mod_p(a, a)));
+        }
+
+        #[test]
+        fn div_by_2_matches_integer_arithmetic(a in field_bytes()) {
+            let halved = FieldElement::from_bytes(&a).div_by_2();
+            let expected = halve_mod_p(integer_mod_p(&a));
+            prop_assert_eq!(halved.to_bytes(), to_le_bytes(expected));
+        }
+
+        #[test]
+        fn is_negative_matches_integer_parity(a in field_bytes()) {
+            let is_negative = FieldElement::from_bytes(&a).is_negative();
+            prop_assert_eq!(bool::from(is_negative), integer_mod_p(&a).bit_vartime(0));
+        }
+
+        #[test]
+        fn invert_matches_integer_arithmetic(a in field_bytes()) {
+            let x = FieldElement::from_bytes(&a);
+            let a = integer_mod_p(&a);
+            let inverse = x.invert();
+            let checked = Option::<FieldElement>::from(Field::invert(&x));
+
+            if a == U512::ZERO {
+                prop_assert_eq!(inverse.to_bytes(), [0; 56]);
+                prop_assert_eq!(checked, None);
+            } else {
+                prop_assert_eq!(mul_mod_p(a, to_integer(inverse)), U512::ONE);
+                prop_assert_eq!(checked, Some(inverse));
+            }
+        }
+
+        #[test]
+        fn sqrt_matches_integer_arithmetic(a in field_bytes()) {
+            let a = integer_mod_p(&a);
+            let square = mul_mod_p(a, a);
+            let non_square = sub_mod_p(U512::ZERO, square);
+
+            let x = FieldElement::from_bytes(&to_le_bytes(square));
+            let root = to_integer(x.sqrt().unwrap());
+            prop_assert!(root == a || root == sub_mod_p(U512::ZERO, a));
+            prop_assert!(bool::from(x.is_square()));
+
+            let x = FieldElement::from_bytes(&to_le_bytes(non_square));
+            prop_assert_eq!(bool::from(x.sqrt().is_some()), a == U512::ZERO);
+            prop_assert_eq!(bool::from(x.is_square()), a == U512::ZERO);
+        }
+
+        #[test]
+        fn inverse_square_root_matches_integer_arithmetic(a in field_bytes()) {
+            let a = integer_mod_p(&a);
+            let square = mul_mod_p(a, a);
+            let non_square = sub_mod_p(U512::ZERO, square);
+
+            let x = FieldElement::from_bytes(&to_le_bytes(square));
+            let (root, is_square) = x.inverse_square_root();
+            let root = to_integer(root);
+            prop_assert_eq!(bool::from(is_square), a != U512::ZERO);
+            if a == U512::ZERO {
+                prop_assert_eq!(root, U512::ZERO);
+            } else {
+                prop_assert_eq!(mul_mod_p(mul_mod_p(root, root), square), U512::ONE);
+            }
+
+            let x = FieldElement::from_bytes(&to_le_bytes(non_square));
+            prop_assert!(!bool::from(x.inverse_square_root().1));
+        }
+
+        #[test]
+        fn sqrt_ratio_matches_integer_arithmetic(a in field_bytes(), v in field_bytes()) {
+            let (a, v) = (integer_mod_p(&a), integer_mod_p(&v));
+            prop_assume!(v != U512::ZERO);
+            let u = mul_mod_p(mul_mod_p(a, a), v);
+            let divisor = FieldElement::from_bytes(&to_le_bytes(v));
+
+            let numerator = FieldElement::from_bytes(&to_le_bytes(u));
+            let (root, is_square) = FieldElement::sqrt_ratio(&numerator, &divisor);
+            let root = to_integer(root);
+            prop_assert!(bool::from(is_square));
+            prop_assert_eq!(mul_mod_p(mul_mod_p(root, root), v), u);
+
+            let numerator = FieldElement::from_bytes(&to_le_bytes(sub_mod_p(U512::ZERO, u)));
+            let (_, is_square) = FieldElement::sqrt_ratio(&numerator, &divisor);
+            prop_assert_eq!(bool::from(is_square), a == U512::ZERO);
+        }
+
+        #[test]
+        fn reduce_matches_integer_reduction(be_bytes in any::<[u8; 84]>()) {
+            let mut le_bytes = be_bytes;
+            le_bytes.reverse();
+            let reduced = FieldElement::reduce(&Array::<u8, U84>::from(be_bytes));
+            prop_assert_eq!(reduced.to_bytes(), to_le_bytes(integer_mod_p(&le_bytes)));
+        }
     }
 }
