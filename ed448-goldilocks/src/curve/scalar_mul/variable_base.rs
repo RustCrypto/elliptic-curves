@@ -37,6 +37,28 @@ mod test {
     use crate::TWISTED_EDWARDS_BASE_POINT;
     use crate::curve::scalar_mul::double_and_add;
     use elliptic_curve::bigint::U448;
+    use proptest::{prop_assert_eq, property_test};
+
+    const EDGE_SCALARS: [U448; 12] = [
+        U448::ZERO,
+        U448::ONE,
+        U448::from_u64(7),
+        U448::from_u64(8),
+        U448::from_u64(9),
+        U448::from_u64(0x88),
+        U448::from_be_hex(
+            "0888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888",
+        ),
+        U448::from_be_hex(
+            "8888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888",
+        ),
+        U448::from_be_hex(
+            "7777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777",
+        ),
+        crate::ORDER.as_ref().wrapping_sub(&U448::ONE),
+        *crate::ORDER.as_ref(),
+        U448::MAX,
+    ];
 
     #[test]
     fn test_scalar_mul() {
@@ -69,5 +91,30 @@ mod test {
         let expected_two_x = x.add_extended(&x).double();
         let got = variable_base(&x, &EdwardsScalar::from(4u8));
         assert!(expected_two_x == got);
+    }
+
+    #[test]
+    fn variable_base_matches_double_and_add_on_edge_scalars() {
+        let point = TWISTED_EDWARDS_BASE_POINT;
+        for integer in EDGE_SCALARS {
+            let scalar = EdwardsScalar::new(integer);
+            assert_eq!(
+                variable_base(&point, &scalar),
+                double_and_add(&point, scalar.bits())
+            );
+        }
+    }
+
+    #[property_test]
+    fn variable_base_matches_double_and_add(bytes: [u8; 56], is_doubled: bool) {
+        let mut point = TWISTED_EDWARDS_BASE_POINT;
+        if is_doubled {
+            point = point.to_extensible().double().to_extended();
+        }
+        let scalar = EdwardsScalar::new(U448::from_le_slice(&bytes));
+        prop_assert_eq!(
+            variable_base(&point, &scalar),
+            double_and_add(&point, scalar.bits())
+        );
     }
 }
