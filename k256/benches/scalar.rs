@@ -6,7 +6,10 @@ use core::hint::black_box;
 use criterion::{
     BenchmarkGroup, Criterion, criterion_group, criterion_main, measurement::Measurement,
 };
-use k256::{Scalar, elliptic_curve::group::ff::PrimeField};
+use k256::{
+    Scalar,
+    elliptic_curve::group::ff::{Field, PrimeField},
+};
 
 fn test_scalar_x() -> Scalar {
     Scalar::from_repr(
@@ -60,6 +63,11 @@ fn bench_scalar_invert<M: Measurement>(group: &mut BenchmarkGroup<'_, M>) {
     group.bench_function("invert", |b| b.iter(|| black_box(x).invert()));
 }
 
+fn bench_scalar_sqrt<M: Measurement>(group: &mut BenchmarkGroup<'_, M>) {
+    let x = test_scalar_x();
+    group.bench_function("sqrt", |b| b.iter(|| black_box(x).sqrt()));
+}
+
 fn bench_scalar(c: &mut Criterion) {
     let mut group = c.benchmark_group("scalar operations");
     bench_scalar_sub(&mut group);
@@ -67,6 +75,7 @@ fn bench_scalar(c: &mut Criterion) {
     bench_scalar_mul(&mut group);
     bench_scalar_negate(&mut group);
     bench_scalar_invert(&mut group);
+    bench_scalar_sqrt(&mut group);
     group.finish();
 }
 

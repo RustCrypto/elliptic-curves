@@ -127,6 +127,59 @@ impl Scalar {
         self.mul(self)
     }
 
+    /// Raises the scalar to the power `2^k`.
+    fn pow2k(&self, k: usize) -> Self {
+        let mut x = *self;
+        for _ in 0..k {
+            x = x.square();
+        }
+        x
+    }
+
+    /// Computes `self^((t - 1) / 2)` where `ORDER - 1 = 2^6 * t` using a
+    /// fixed 280-operation addition chain (248 squarings + 32 multiplications).
+    ///
+    /// Reference: <https://github.com/verifyhash/zk-sbox-addition-chains>
+    /// (`secq256k1_sqrt_248s_32m.acc`, <https://doi.org/10.5281/zenodo.25074435>).
+    fn pow_t_minus_1_over_2(&self) -> Self {
+        let t1 = self.square();
+        let t2 = t1.square().mul(self);
+        let t3 = t2.mul(&t1);
+        let t4 = t3.pow2k(3).mul(&t3);
+        let t5 = t4.square();
+        let t6 = t5.mul(self);
+        let t7 = t6.pow2k(7).mul(&t6);
+        let t8 = t4.mul(&t5);
+        let t9 = t7.pow2k(14).mul(&t7);
+
+        let mut acc = t9.pow2k(14).mul(&t7);
+        acc = acc.pow2k(28).mul(&t9);
+        acc = acc.pow2k(28).mul(&t9);
+        acc = acc.pow2k(28).mul(&t9);
+        acc = acc.pow2k(4).mul(&t2);
+        acc = acc.pow2k(5).mul(&t8);
+        acc = acc.pow2k(6).mul(&t2);
+        acc = acc.pow2k(2).mul(&t4);
+        acc = acc.pow2k(9).mul(&t8);
+        acc = acc.pow2k(3).mul(&t7);
+        acc = acc.pow2k(5).mul(&t3);
+        acc = acc.square().mul(&t7);
+        acc = acc.pow2k(9).mul(&t8);
+        acc = acc.pow2k(9).mul(&t2);
+        acc = acc.pow2k(11).mul(&t3);
+        acc = acc.pow2k(4).mul(&t6);
+        acc = acc.pow2k(7).mul(&t9);
+        acc = acc.pow2k(3).mul(&t2);
+        acc = acc.pow2k(3).mul(self);
+        acc = acc.pow2k(10).mul(&t8);
+        acc = acc.pow2k(7).mul(self);
+        acc = acc.pow2k(4).mul(&t8);
+        acc = acc.pow2k(12).mul(&t3);
+        acc = acc.pow2k(2).mul(&t8);
+        acc = acc.pow2k(6).mul(self);
+        acc.square()
+    }
+
     /// Right shifts the scalar.
     ///
     /// Note: not constant-time with respect to the `shift` parameter.
@@ -233,13 +286,7 @@ impl Field for Scalar {
     /// <https://eprint.iacr.org/2012/685.pdf> (page 12, algorithm 5)
     #[allow(clippy::many_single_char_names)]
     fn sqrt(&self) -> CtOption<Self> {
-        // Note: `pow_vartime` is constant-time with respect to `self`
-        let w = self.pow_vartime([
-            0x777fa4bd19a06c82,
-            0xfd755db9cd5e9140,
-            0xffffffffffffffff,
-            0x1ffffffffffffff,
-        ]);
+        let w = self.pow_t_minus_1_over_2();
 
         let mut v = Self::S;
         let mut x = *self * w;
@@ -860,10 +907,38 @@ mod tests {
     /// Basic tests that sqrt works.
     #[test]
     fn sqrt() {
+        assert_eq!(Scalar::ZERO.sqrt().unwrap(), Scalar::ZERO);
         for &n in &[1u64, 4, 9, 16, 25, 36, 49, 64] {
             let scalar = Scalar::from(n);
             let sqrt = scalar.sqrt().unwrap();
             assert_eq!(sqrt.square(), scalar);
+        }
+        // `MULTIPLICATIVE_GENERATOR` is a quadratic non-residue.
+        assert!(bool::from(
+            Scalar::MULTIPLICATIVE_GENERATOR.sqrt().is_none()
+        ));
+    }
+
+    #[test]
+    fn pow_t_minus_1_over_2_matches_pow_vartime() {
+        const EXP: [u64; 4] = [
+            0x777fa4bd19a06c82,
+            0xfd755db9cd5e9140,
+            0xffffffffffffffff,
+            0x1ffffffffffffff,
+        ];
+
+        for scalar in [
+            Scalar::ZERO,
+            Scalar::ONE,
+            Scalar::from(2u64),
+            Scalar::from(3u64),
+            -Scalar::ONE,
+            -Scalar::from(2u64),
+            Scalar::MULTIPLICATIVE_GENERATOR,
+            Scalar::ROOT_OF_UNITY,
+        ] {
+            assert_eq!(scalar.pow_t_minus_1_over_2(), scalar.pow_vartime(EXP));
         }
     }
 
@@ -1180,6 +1255,22 @@ mod tests {
             let inv: Option<Scalar> = w.invert().into();
             let inv_vartime: Option<Scalar> = w.invert_vartime().into();
             assert_eq!(inv, inv_vartime);
+        }
+
+        #[test]
+        fn fuzzy_sqrt(w in scalar()) {
+            const EXP: [u64; 4] = [
+                0x777fa4bd19a06c82,
+                0xfd755db9cd5e9140,
+                0xffffffffffffffff,
+                0x1ffffffffffffff,
+            ];
+            assert_eq!(w.pow_t_minus_1_over_2(), w.pow_vartime(EXP));
+
+            let sq = w.square();
+            let root = sq.sqrt().unwrap();
+            assert_eq!(root.square(), sq);
+            assert!(bool::from((sq * Scalar::MULTIPLICATIVE_GENERATOR).sqrt().is_none()) || bool::from(w.is_zero()));
         }
 
         #[test]
