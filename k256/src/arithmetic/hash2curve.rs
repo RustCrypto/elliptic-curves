@@ -85,6 +85,31 @@ impl OsswuMap for FieldElement {
         ]),
     };
 
+    /// Optimized `sqrt_ratio` for q = 3 mod 4 (RFC 9380 Appendix F.2.1.2).
+    ///
+    /// The provided method can't be used as-is here: `PARAMS.c2` is `sqrt(-Z^3)` (the constant
+    /// used by the `osswu` implementation below), not `sqrt(-Z)`, and `ct_eq` on `FieldElement`
+    /// compares the raw lazily reduced representation, so both sides are normalized first.
+    fn sqrt_ratio_3mod4(u: Self, v: Self) -> (Choice, Self) {
+        // sqrt(-Z) = c2 / Z
+        // 0xce020cfd8dbfec1a 0x852ec04c707bd501 0x13e7b0ff58b87622 0xd798d636cfc3b1d6
+        const SQRT_MINUS_Z: FieldElement = FieldElement::from_bytes_unchecked(&[
+            0xce, 0x02, 0x0c, 0xfd, 0x8d, 0xbf, 0xec, 0x1a, 0x85, 0x2e, 0xc0, 0x4c, 0x70, 0x7b,
+            0xd5, 0x01, 0x13, 0xe7, 0xb0, 0xff, 0x58, 0xb8, 0x76, 0x22, 0xd7, 0x98, 0xd6, 0x36,
+            0xcf, 0xc3, 0xb1, 0xd6,
+        ]);
+
+        let tv1 = v.square(); // v^2
+        let tv2 = u * v; // u * v
+        let tv1 = tv1 * tv2; // tv1 * tv2
+        let y1 = tv1.pow_vartime(Self::PARAMS.c1) * tv2; // tv1^c1 * tv2
+        let y2 = y1 * SQRT_MINUS_Z; // y1 * sqrt(-Z)
+        let tv3 = y1.square() * v; // y1^2 * v
+        let is_qr = tv3.normalize().ct_eq(&u.normalize()); // tv3 == u
+        let y = Self::conditional_select(&y2, &y1, is_qr);
+        (is_qr, y)
+    }
+
     fn osswu(&self) -> (Self, Self) {
         let tv1 = self.square(); // u^2
         let tv3 = Self::PARAMS.z * tv1; // Z * u^2
@@ -288,6 +313,33 @@ mod tests {
     use hash2curve::MapToCurve;
     use hex_literal::hex;
     use proptest::{num::u64::ANY, prelude::ProptestConfig, proptest};
+
+    #[test]
+    fn sqrt_ratio_3mod4() {
+        use primeorder::osswu::OsswuMap;
+
+        // 1 / 1 is a square: both a normalized `u` and a non-normalized representation of 1
+        for u in [FieldElement::ONE, FieldElement::ONE.negate(1).negate(2)] {
+            let (is_square, root) = FieldElement::sqrt_ratio_3mod4(u, FieldElement::ONE);
+            assert!(bool::from(is_square));
+            assert_eq!(root.square().normalize(), FieldElement::ONE);
+        }
+
+        // 4 / 9 is a square
+        let (is_square, root) =
+            FieldElement::sqrt_ratio_3mod4(FieldElement::from(4u64), FieldElement::from(9u64));
+        assert!(bool::from(is_square));
+        assert_eq!(
+            (root.square() * FieldElement::from(9u64)).normalize(),
+            FieldElement::from(4u64).normalize()
+        );
+
+        // Z is not a square: the result is sqrt(Z * u / v), here sqrt(Z * Z)
+        let z = <FieldElement as OsswuMap>::PARAMS.z;
+        let (is_square, root) = FieldElement::sqrt_ratio_3mod4(z, FieldElement::ONE);
+        assert!(!bool::from(is_square));
+        assert_eq!(root.square().normalize(), (z * z).normalize());
+    }
 
     #[test]
     fn hash_to_curve() {
