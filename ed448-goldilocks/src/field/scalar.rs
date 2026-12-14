@@ -793,7 +793,7 @@ impl<C: CurveWithScalar> Scalar<C> {
     #[must_use]
     pub fn div_by_2(&self) -> Self {
         let is_odd = self.scalar.is_odd();
-        let if_odd = self.scalar + *ORDER;
+        let if_odd = self.scalar.wrapping_add(&ORDER);
         let scalar = U448::ct_select(&self.scalar, &if_odd, is_odd);
 
         Self::new(scalar >> 1)
