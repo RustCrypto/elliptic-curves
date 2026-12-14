@@ -8,6 +8,49 @@ use elliptic_curve::{
     zeroize::Zeroize,
 };
 
+// This backend also runs where `cpubits` selects 64-bit `crypto-bigint` words
+// on a 32-bit target (see `field.rs`).
+cpubits::cpubits! {
+    32 => {
+        #[inline(always)]
+        const fn u256_from_u32s(words: [u32; 8]) -> U256 {
+            U256::from_words(words)
+        }
+
+        #[inline(always)]
+        const fn u256_to_u32s(value: &U256) -> [u32; 8] {
+            *value.as_words()
+        }
+    }
+    64 => {
+        #[inline(always)]
+        const fn u256_from_u32s(w: [u32; 8]) -> U256 {
+            U256::from_words([
+                w[0] as u64 | ((w[1] as u64) << 32),
+                w[2] as u64 | ((w[3] as u64) << 32),
+                w[4] as u64 | ((w[5] as u64) << 32),
+                w[6] as u64 | ((w[7] as u64) << 32),
+            ])
+        }
+
+        #[inline(always)]
+        #[allow(clippy::cast_possible_truncation, reason = "deliberate truncation")]
+        const fn u256_to_u32s(value: &U256) -> [u32; 8] {
+            let w = value.as_words();
+            [
+                w[0] as u32,
+                (w[0] >> 32) as u32,
+                w[1] as u32,
+                (w[1] >> 32) as u32,
+                w[2] as u32,
+                (w[2] >> 32) as u32,
+                w[3] as u32,
+                (w[3] >> 32) as u32,
+            ]
+        }
+    }
+}
+
 /// Scalars modulo SECP256k1 modulus (2^256 - 2^32 - 2^9 - 2^8 - 2^7 - 2^6 - 2^4 - 1).
 /// Uses 10 32-bit limbs (little-endian), where in the normalized form
 /// first 9 contain 26 bits of the value each, and the last one contains 22 bits.
@@ -62,13 +105,13 @@ impl FieldElement10x26 {
         out[5] = (words[6] >> 4) | (words[7] << 22); // 22 bits | 10 bits
         out[6] = (words[7] >> 10) | (words[8] << 16); // 16 bits | 16 bits
         out[7] = (words[8] >> 16) | (words[9] << 10); // 10 bits | 22 bits
-        U256::from_words(out)
+        u256_from_u32s(out)
     }
 
     #[inline(always)]
     pub const fn from_u256_unchecked(value: U256) -> Self {
         const WORD_MASK: u32 = u32::MAX >> 6;
-        let words = value.as_words();
+        let words = u256_to_u32s(&value);
         let mut out = [0u32; 10];
         out[0] = words[0] & WORD_MASK;
         out[1] = ((words[0] >> 26) | (words[1] << 6)) & WORD_MASK;

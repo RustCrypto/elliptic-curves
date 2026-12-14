@@ -4,9 +4,25 @@
 
 use cpubits::{cfg_if, cpubits};
 
+// `cpubits` promotes some 32-bit targets (e.g. `wasm32`) to 64-bit words. That
+// suits `crypto-bigint`, but the 5x52 backend needs 64x64->128-bit multiplies,
+// which these targets lack, so it is several times slower there than 10x26.
 cpubits! {
-    32 => { mod field_10x26; }
-    64 => { mod field_5x52; }
+    32 => {
+        mod field_10x26;
+        use field_10x26::FieldElement10x26 as FieldElementUnsafeImpl;
+    }
+    64 => {
+        cfg_if! {
+            if #[cfg(target_pointer_width = "64")] {
+                mod field_5x52;
+                use field_5x52::FieldElement5x52 as FieldElementUnsafeImpl;
+            } else {
+                mod field_10x26;
+                use field_10x26::FieldElement10x26 as FieldElementUnsafeImpl;
+            }
+        }
+    }
 }
 
 cfg_if! {
@@ -14,10 +30,7 @@ cfg_if! {
         mod field_impl;
         use field_impl::FieldElementImpl;
     } else {
-        cpubits! {
-            32 => { use field_10x26::FieldElement10x26 as FieldElementImpl; }
-            64 => { use field_5x52::FieldElement5x52 as FieldElementImpl; }
-        }
+        use FieldElementUnsafeImpl as FieldElementImpl;
     }
 }
 

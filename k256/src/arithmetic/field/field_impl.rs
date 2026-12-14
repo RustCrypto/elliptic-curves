@@ -9,10 +9,7 @@ use elliptic_curve::{
     zeroize::Zeroize,
 };
 
-cpubits::cpubits! {
-    32 => { use super::field_10x26::FieldElement10x26 as FieldElementUnsafeImpl; }
-    64 => { use super::field_5x52::FieldElement5x52 as FieldElementUnsafeImpl; }
-}
+use super::FieldElementUnsafeImpl;
 
 #[derive(Clone, Copy, Debug)]
 pub struct FieldElementImpl {
