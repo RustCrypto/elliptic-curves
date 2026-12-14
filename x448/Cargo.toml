@@ -20,6 +20,11 @@ zeroize = { version = "1", default-features = false, features = ["zeroize_derive
 # optional dependencies
 serdect = { version = "0.4", optional = true }
 
+[dev-dependencies]
+hex = { version = "0.4", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0"
+
 [features]
 default = ["getrandom"]
 getrandom = ["ed448-goldilocks/getrandom"]
