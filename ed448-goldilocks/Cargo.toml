@@ -51,6 +51,23 @@ serde = ["dep:serdect", "ed448?/serde_bytes"]
 harness = false
 name = "bench"
 
+[[bench]]
+name = "eddsa"
+harness = false
+required-features = ["signing"]
+
+[[bench]]
+name = "field"
+harness = false
+
+[[bench]]
+name = "point"
+harness = false
+
+[[bench]]
+name = "scalar"
+harness = false
+
 [lints]
 workspace = true
 
