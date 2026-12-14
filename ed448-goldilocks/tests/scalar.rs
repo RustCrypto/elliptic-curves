@@ -114,7 +114,9 @@ fn chunks() -> impl Strategy<Value = U1024> {
 fn narrow_bytes() -> impl Strategy<Value = [u8; 56]> {
     let uniform = any::<[u8; 56]>();
     let near_multiple = (0u8..=4, -2i8..=2).prop_map(|(multiple, offset)| {
-        let integer = L.resize::<16>().wrapping_mul(&U1024::from_u8(multiple));
+        let integer = L
+            .resize::<{ U1024::LIMBS }>()
+            .wrapping_mul(&U1024::from_u8(multiple));
         to_le_bytes(add_offset(integer, offset))
     });
     let near_power = (0..POWERS_OF_TWO.len(), -2i8..=2).prop_map(|(i, offset)| {
@@ -149,7 +151,7 @@ fn wide_bytes<const N: usize>() -> impl Strategy<Value = [u8; N]> {
             .prop_map(|(low, high)| low | U1024::from_u16(high).shl_vartime(448)),
     ];
     let near_multiple = (quotient, -2i8..=2).prop_map(|(quotient, offset)| {
-        let integer = L.resize::<16>().wrapping_mul(&quotient);
+        let integer = L.resize::<{ U1024::LIMBS }>().wrapping_mul(&quotient);
         to_le_bytes(add_offset(integer, offset))
     });
     prop_oneof![uniform, narrow, ones, near_multiple]
@@ -328,7 +330,8 @@ proptest! {
 #[test]
 #[ignore = "fixed by #1949"]
 fn edwards_from_canonical_bytes_refuses_nonzero_last_byte() {
-    let order_minus_one: [u8; 56] = to_le_bytes(L.resize::<16>().wrapping_sub(&U1024::ONE));
+    let order_minus_one: [u8; 56] =
+        to_le_bytes(L.resize::<{ U1024::LIMBS }>().wrapping_sub(&U1024::ONE));
     for (low, high) in [([0; 56], 1), ([0; 56], 0x80), (order_minus_one, 0xff)] {
         let mut bytes = EdwardsScalarBytes::default();
         bytes[..56].copy_from_slice(&low);
