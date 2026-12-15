@@ -3,7 +3,9 @@
 #![cfg(feature = "arithmetic")]
 
 use bignp256::{FieldBytes, Scalar};
-use elliptic_curve::ops::{Invert, Reduce};
+#[cfg(not(bignp256_backend = "bigint"))]
+use elliptic_curve::ops::Invert;
+use elliptic_curve::ops::Reduce;
 use proptest::prelude::*;
 
 prop_compose! {
