@@ -34,6 +34,8 @@ jobs:
         with:
           directory: ed448-goldilocks
           timeout: 120
+          # A signing probe takes 6 GB, so four at once exceed a hosted runner.
+          jobs: 1
           checks: control-flow,memory-access,dividend,divisor
 
   build:
