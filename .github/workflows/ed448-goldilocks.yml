@@ -6,6 +6,7 @@ on:
       - ".github/workflows/ed448-goldilocks.yml"
       - "ed448-goldilocks/**"
       - "hash2curve/**"
+      - "x448/**"
       - "Cargo.*"
   push:
     branches: master
@@ -25,6 +26,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  checkct:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Ledger-Donjon/cargo-checkct@85271e5ce9eab9ba895c62c8b5d4129810a635a0
+        with:
+          directory: ed448-goldilocks
+          timeout: 120
+          # A signing probe takes 6 GB, so four at once exceed a hosted runner.
+          jobs: 1
+          checks: control-flow,memory-access,dividend,divisor
+
   build:
     runs-on: ubuntu-latest
     strategy:
