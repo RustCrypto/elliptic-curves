@@ -5,6 +5,8 @@ members = [
     "bp256",
     "bp384",
     "ed448-goldilocks",
+    "ed448-goldilocks/checkct",
+    "ed448-goldilocks/checkct/checkct_macros",
     "hash2curve",
     "k256",
     "p192",

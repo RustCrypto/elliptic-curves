@@ -196,6 +196,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "checkct_macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "ciborium"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -473,6 +482,18 @@ dependencies = [
  "shake",
  "signature",
  "subtle",
+]
+
+[[package]]
+name = "ed448-goldilocks-checkct"
+version = "0.0.0"
+dependencies = [
+ "checkct_macros",
+ "ed448-goldilocks",
+ "rand_core 0.10.1",
+ "rand_core 0.6.4",
+ "rand_core 0.9.5",
+ "x448",
 ]
 
 [[package]]
@@ -1048,6 +1069,12 @@ dependencies = [
  "ppv-lite86",
  "rand_core 0.9.5",
 ]
+
+[[package]]
+name = "rand_core"
+version = "0.6.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c"
 
 [[package]]
 name = "rand_core"

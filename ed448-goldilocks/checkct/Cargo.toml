@@ -1,0 +1,27 @@
+[package]
+name = "ed448-goldilocks-checkct"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+# Register additional drivers here. `cargo checkct add` expects a nested workspace.
+[[bin]]
+name = "driver"
+path = "src/main.rs"
+test = false
+bench = false
+doc = false
+
+[dependencies]
+checkct_macros = { path = "checkct_macros" }
+ed448-goldilocks = { path = "..", default-features = false, features = ["signing"] }
+x448 = { path = "../../x448", default-features = false, features = ["static_secrets"] }
+
+# PrivateRng and PublicRng implement the traits of all these rand_core versions,
+# so that they can be passed to libraries depending on any of them.
+rand_core = "0.10"
+rand_core_09 = { package = "rand_core", version = "0.9" }
+rand_core_06 = { package = "rand_core", version = "0.6" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(ed448_goldilocks_checkct)"] }
