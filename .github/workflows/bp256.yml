@@ -78,6 +78,6 @@ jobs:
       - run: cargo test
       - run: cargo test --all-features
       - env:
-          RUSTFLAGS: '--cfg bp256_backend="bigint"'
-          RUSTDOCFLAGS: '--cfg bp256_backend="bigint"'
+          RUSTFLAGS: '-Dwarnings --cfg bp256_backend="bigint"'
+          RUSTDOCFLAGS: '-Dwarnings --cfg bp256_backend="bigint"'
         run: cargo test --release --all-features

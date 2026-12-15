@@ -90,8 +90,8 @@ jobs:
       - run: cargo test --release --target ${{ matrix.target }}
       - run: cargo test --release --target ${{ matrix.target }} --all-features
       - env:
-          RUSTFLAGS: '--cfg bignp256_backend="bigint"'
-          RUSTDOCFLAGS: '--cfg bignp256_backend="bigint"'
+          RUSTFLAGS: '-Dwarnings --cfg bignp256_backend="bigint"'
+          RUSTDOCFLAGS: '-Dwarnings --cfg bignp256_backend="bigint"'
         run: cargo test --release --target ${{ matrix.target }} --all-features
 
 
