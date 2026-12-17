@@ -91,6 +91,35 @@ fn encrypt_empty_message() {
     assert!(dk.encrypting_key().encrypt(&mut SysRng, &[]).is_err());
 }
 
+#[test]
+fn decrypt_rejects_empty_c2() {
+    use elliptic_curve::{group::Group, sec1::ToSec1Point};
+    use sm2::ProjectivePoint;
+    use sm3::{Digest, Sm3};
+
+    let dk = DecryptingKey::new(
+        NonZeroScalar::<Sm2>::try_from(PRIVATE_KEY.as_ref() as &[u8])
+            .unwrap()
+            .into(),
+    );
+
+    // Build a C1C3C2 ciphertext for an empty message: klen = 0, so the KDF output `t`
+    // is the empty (all-zero) bit string, which GB/T 32918.4 step B4 rejects.
+    let k = Scalar::from(0x5eed_u64);
+    let c1 = (ProjectivePoint::generator() * k).to_affine();
+    let pb = ProjectivePoint::from(*dk.encrypting_key().as_affine());
+    let x2y2 = (pb * k).to_affine().to_sec1_point(false);
+    let c3 = Sm3::new()
+        .chain_update(x2y2.x().unwrap())
+        .chain_update(x2y2.y().unwrap())
+        .finalize();
+
+    let mut ciphertext = c1.to_sec1_point(false).as_bytes().to_vec();
+    ciphertext.extend_from_slice(&c3);
+
+    assert!(dk.decrypt(&ciphertext).is_err());
+}
+
 prop_compose! {
     fn decrypting_key()(bytes in any::<[u8; 32]>()) -> DecryptingKey {
         loop {
