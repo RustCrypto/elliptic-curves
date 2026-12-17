@@ -438,6 +438,7 @@ where
 
         loop {
             rng.try_fill_bytes(&mut bytes)?;
+            clear_bits_above(&mut bytes, Self::NUM_BITS, MOD::BYTE_ORDER);
             if let Some(fe) = Self::from_bytes(&bytes).into() {
                 return Ok(fe);
             }
@@ -995,6 +996,25 @@ pub const fn compute_t<const LIMBS: usize>(modulus: &Uint<LIMBS>) -> Uint<LIMBS>
     modulus.wrapping_sub(&Uint::ONE).unbounded_shr(s)
 }
 
+/// Clears the bits of an encoded integer above the given bit length.
+///
+/// A random encoding is then below a modulus of that length with a probability above one half.
+fn clear_bits_above(bytes: &mut [u8], bit_length: u32, byte_order: ByteOrder) {
+    let encoded_bits = u32::try_from(bytes.len())
+        .unwrap_or(u32::MAX)
+        .saturating_mul(8);
+    let mut excess = encoded_bits.saturating_sub(bit_length);
+
+    let mut clear = |byte: &mut u8| {
+        *byte &= 0xff_u8.checked_shr(excess).unwrap_or(0);
+        excess = excess.saturating_sub(8);
+    };
+    match byte_order {
+        ByteOrder::BigEndian => bytes.iter_mut().for_each(&mut clear),
+        ByteOrder::LittleEndian => bytes.iter_mut().rev().for_each(&mut clear),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::MontyFieldElement;
@@ -1019,6 +1039,82 @@ mod tests {
     #[test]
     fn modulus_bits_constant() {
         assert_eq!(FieldElement::NUM_BITS, 256);
+    }
+
+    #[test]
+    fn clear_bits_above_keeps_the_low_bits() {
+        let mut bytes = [0xff; 4];
+        super::clear_bits_above(&mut bytes, 21, ByteOrder::BigEndian);
+        assert_eq!(bytes, [0x00, 0x1f, 0xff, 0xff]);
+
+        let mut bytes = [0xff; 4];
+        super::clear_bits_above(&mut bytes, 21, ByteOrder::LittleEndian);
+        assert_eq!(bytes, [0xff, 0xff, 0x1f, 0x00]);
+
+        let mut bytes = [0xff; 4];
+        super::clear_bits_above(&mut bytes, 32, ByteOrder::BigEndian);
+        assert_eq!(bytes, [0xff; 4]);
+    }
+
+    mod below_byte_boundary {
+        use super::*;
+        use crate::ff::Field;
+        use bigint::U576;
+        use core::convert::Infallible;
+        use rand_core::TryRng;
+
+        // Example modulus: P-521 group order, 521 bits in 66 bytes.
+        monty_field_params!(
+            name: P521OrderParams,
+            modulus: "00000000000001fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e91386409",
+            uint: U576,
+            byte_order: ByteOrder::BigEndian,
+            multiplicative_generator: 3,
+            doc: "P-521 group order"
+        );
+
+        type Scalar = MontyFieldElement<P521OrderParams, { U576::LIMBS }>;
+
+        struct CountingRng {
+            state: u64,
+            fills: usize,
+        }
+
+        impl TryRng for CountingRng {
+            type Error = Infallible;
+
+            fn try_next_u32(&mut self) -> Result<u32, Infallible> {
+                self.try_next_u64().map(|word| (word >> 32) as u32)
+            }
+
+            fn try_next_u64(&mut self) -> Result<u64, Infallible> {
+                self.state ^= self.state << 13;
+                self.state ^= self.state >> 7;
+                self.state ^= self.state << 17;
+                Ok(self.state)
+            }
+
+            fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Infallible> {
+                self.fills += 1;
+                for byte in dst {
+                    *byte = self.try_next_u64()?.to_le_bytes()[0];
+                }
+                Ok(())
+            }
+        }
+
+        #[test]
+        fn random_element_needs_about_one_draw() {
+            let mut rng = CountingRng {
+                state: 0x9e37_79b9_7f4a_7c15,
+                fills: 0,
+            };
+            let elements = 200;
+            for _ in 0..elements {
+                let _ = Scalar::try_random(&mut rng).unwrap();
+            }
+            assert!(rng.fills < elements + 10, "{} draws", rng.fills);
+        }
     }
 
     #[test]
