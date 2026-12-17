@@ -201,6 +201,17 @@ where
     // B5: get 𝐶2 from 𝐶 and compute 𝑀′ = 𝐶2 ⊕ t
     crate::pke::kdf::<D, C>(&mut digest, c1_point, c2, out)?;
 
+    // B4: if 𝑡 is an all-zero bit string, output “ERROR” and exit.
+    // 𝑡 = 𝑀′ ⊕ 𝐶2, so it is all zeros iff 𝑀′ = 𝐶2 (this includes the empty 𝐶2 case).
+    let t_is_zero = out
+        .iter()
+        .zip(c2.iter())
+        .fold(Choice::from(1), |acc, (m, c)| acc & m.ct_eq(c));
+    if bool::from(t_is_zero) {
+        out.fill(0);
+        return Err(Error);
+    }
+
     // compute 𝑢 = 𝐻𝑎𝑠ℎ(𝑥2 ∥ 𝑀′∥ 𝑦2).
     let mut u = Output::<D>::default();
     let encode_point = c1_point.to_sec1_point(false);
