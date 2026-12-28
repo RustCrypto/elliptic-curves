@@ -82,6 +82,21 @@ fn decrypt_cipher_with_buf_clears_output_when_c3_mismatches() {
 }
 
 #[test]
+fn debug_does_not_leak_secret_scalar() {
+    let dk = DecryptingKey::new(
+        NonZeroScalar::<Sm2>::try_from(PRIVATE_KEY.as_ref() as &[u8])
+            .unwrap()
+            .into(),
+    );
+    let debug = format!("{dk:?}").to_ascii_lowercase();
+    let secret_hex: String = PRIVATE_KEY.iter().map(|b| format!("{b:02x}")).collect();
+    assert!(
+        !debug.contains(&secret_hex),
+        "secret scalar leaked in Debug output: {debug}"
+    );
+}
+
+#[test]
 fn encrypt_empty_message() {
     let dk = DecryptingKey::new(
         NonZeroScalar::<Sm2>::try_from(PRIVATE_KEY.as_ref() as &[u8])
