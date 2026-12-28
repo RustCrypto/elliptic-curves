@@ -71,14 +71,17 @@ required-features = ["ecdsa", "sha256"]
 [[bench]]
 name = "field"
 harness = false
+required-features = ["arithmetic"]
 
 [[bench]]
 name = "point"
 harness = false
+required-features = ["arithmetic"]
 
 [[bench]]
 name = "scalar"
 harness = false
+required-features = ["arithmetic"]
 
 [[bench]]
 name = "schnorr"
